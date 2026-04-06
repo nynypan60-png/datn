@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bảng điều khiển ESP32</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="Style.css?v=20260405">
+</head>
+<body>
+    <nav class="app-nav">
+        <div class="brand">
+            <div class="brand-icon">
+                <i class="fa-solid fa-microchip"></i>
+            </div>
+            <div>
+                <p class="eyebrow">ESP32 Control Hub</p>
+                <h1>Máy chủ ESP32</h1>
+            </div>
+        </div>
+        <div class="nav-actions">
+            <button id="themeToggle" class="ghost" onclick="toggleTheme()">Dark mode</button>
+            <a class="link" href="#customeThreshold">Điều chỉnh ngưỡng</a>
+        </div>
+    </nav>
+
+    <main class="app-shell">
+        <!-- Hero + websocket state -->
+        <section class="hero-panel">
+            <div>
+                <p class="eyebrow">Live WebSocket</p>
+                <h2>Giám sát & điều khiển thời gian thực</h2>
+                <p class="lede">
+                    Theo dõi cảm biến môi trường, trạng thái relay và chuyển đổi chế độ điều khiển trực tiếp từ trình duyệt.
+                </p>
+                <div class="status-panel">
+                    <div class="status-row">
+                        <div id="wsChip" class="status-chip warn">WebSocket: Đang kết nối...</div>
+                        <div id="modeChip" class="status-chip">Chế độ: --</div>
+                        <div id="powerChip" class="status-chip">Nguồn: --</div>
+                        <div id="updateChip" class="status-chip">Cập nhật: --</div>
+                    </div>
+                    <div class="status-row relay-row">
+                        <div id="relay1Chip" class="status-chip">Relay 1: --</div>
+                        <div id="relay2Chip" class="status-chip">Relay 2: --</div>
+                        <div id="relay3Chip" class="status-chip">Relay 3: --</div>
+                    </div>
+                </div>
+            </div>
+            <div class="hero-card">
+                <p class="eyebrow">Chế độ điều khiển</p>
+                <h3>Chuyển đổi tự động/manually</h3>
+                <p>Auto để hệ thống tự vận hành, Manual để bạn tự bật/tắt từng thiết bị.</p>
+                <button id="modeBtn" class="mode-button" onclick="toggleMode()">Chế độ: AUTO</button>
+                <p class="mode-hint">Auto: hệ tự bật thiết bị. Manual: bạn tự điều khiển.</p>
+            </div>
+        </section>
+
+        <!-- Sensor grid -->
+        <section class="panel" id="sensorGrid">
+            <div class="panel-header">
+                <div>
+                    <p class="eyebrow">Cảm biến</p>
+                    <h3>Giá trị thời gian thực</h3>
+                </div>
+                <span class="tag">Streaming</span>
+            </div>
+            <div class="sensor-grid">
+                <article class="sensor-card" id="tempCard">
+                    <div class="icon-badge warm">
+                        <i class="fa-solid fa-temperature-quarter"></i>
+                    </div>
+                    <p class="label">Nhiệt độ</p>
+                    <p class="value"><span id="temperature">%TEMPERATURE%</span><sup>&deg;C</sup></p>
+                </article>
+                <article class="sensor-card" id="humCard">
+                    <div class="icon-badge aqua">
+                        <i class="fas fa-tint"></i>
+                    </div>
+                    <p class="label">Độ ẩm KK</p>
+                    <p class="value"><span id="humidity">%HUMIDITY%</span><sup>&percnt;</sup></p>
+                </article>
+                <article class="sensor-card" id="soilCard">
+                    <div class="icon-badge leaf">
+                        <i class="fa-solid fa-seedling"></i>
+                    </div>
+                    <p class="label">Độ ẩm đất</p>
+                    <p class="value"><span id="soilMoisture">%SOIL%</span><sup>&percnt;</sup></p>
+                </article>
+                <article class="sensor-card" id="rainCard">
+                    <div class="icon-badge storm">
+                        <i class="fa-solid fa-cloud-showers-heavy"></i>
+                    </div>
+                    <p class="label">Mưa</p>
+                    <p class="value"><span id="rainSensor">--</span></p>
+                </article>
+            </div>
+        </section>
+
+        <!-- Relay control -->
+        <section class="panel" id="relayControl">
+            <div class="panel-header">
+                <div>
+                    <p class="eyebrow">Thiết bị</p>
+                    <h3>Điều khiển relay</h3>
+                </div>
+                <div class="chip-row">
+                    <span class="inline-chip">Nguồn: <strong>BẬT/TẮT realtime</strong></span>
+                </div>
+            </div>
+            <div class="relay-buttons">
+                <button id="relay1Btn" class="relay-button" onclick="toggleRelay(1)">Relay 1: TẮT</button>
+                <button id="relay2Btn" class="relay-button" onclick="toggleRelay(2)">Relay 2: TẮT</button>
+                <button id="relay3Btn" class="relay-button" onclick="toggleRelay(3)">Relay 3: TẮT</button>
+            </div>
+            <div class="relay-status">
+                <h4>Bảng trạng thái</h4>
+                <div class="relay-status-item">
+                    <span class="relay-status-label">Quạt:</span>
+                    <span id="fanStatus" class="relay-status-value status-off">Đang tắt</span>
+                </div>
+                <div class="relay-status-item">
+                    <span class="relay-status-label">Bơm:</span>
+                    <span id="pumpStatus" class="relay-status-value status-off">Đang tắt</span>
+                </div>
+                <div class="relay-status-item">
+                    <span class="relay-status-label">Loa cảnh báo:</span>
+                    <span id="alarmStatus" class="relay-status-value status-off">Đang tắt</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Logic conditions -->
+        <section class="panel" id="logicPanel">
+            <div class="panel-header">
+                <div>
+                    <p class="eyebrow">Logic</p>
+                    <h3>Điều kiện bật/tắt thiết bị</h3>
+                </div>
+                <span class="tag">Realtime rules</span>
+            </div>
+            <div class="logic-grid">
+                <article class="logic-card" data-device="fan">
+                    <div class="logic-head">
+                        <div class="icon-badge warm">
+                            <i class="fa-solid fa-fan"></i>
+                        </div>
+                        <div>
+                            <p class="label">Quạt</p>
+                            <p class="logic-state" id="fanLogicState">Chưa có dữ liệu</p>
+                        </div>
+                    </div>
+                    <ul class="logic-list" id="fanRules"></ul>
+                </article>
+                <article class="logic-card" data-device="pump">
+                    <div class="logic-head">
+                        <div class="icon-badge aqua">
+                            <i class="fa-solid fa-water"></i>
+                        </div>
+                        <div>
+                            <p class="label">Bơm</p>
+                            <p class="logic-state" id="pumpLogicState">Chưa có dữ liệu</p>
+                        </div>
+                    </div>
+                    <ul class="logic-list" id="pumpRules"></ul>
+                </article>
+                <article class="logic-card" data-device="buzzer">
+                    <div class="logic-head">
+                        <div class="icon-badge storm">
+                            <i class="fa-solid fa-bell"></i>
+                        </div>
+                        <div>
+                            <p class="label">Loa cảnh báo</p>
+                            <p class="logic-state" id="buzzerLogicState">Chưa có dữ liệu</p>
+                        </div>
+                    </div>
+                    <ul class="logic-list" id="buzzerRules"></ul>
+                </article>
+                <article class="logic-card" data-device="dome">
+                    <div class="logic-head">
+                        <div class="icon-badge leaf">
+                            <i class="fa-solid fa-umbrella"></i>
+                        </div>
+                        <div>
+                            <p class="label">Mái vòm (Servo)</p>
+                            <p class="logic-state" id="domeLogicState">Chưa có dữ liệu</p>
+                        </div>
+                    </div>
+                    <ul class="logic-list" id="domeRules"></ul>
+                </article>
+            </div>
+        </section>
+
+        <section class="panel" id="configRulePanel">
+            <div class="panel-header">
+                <div>
+                    <p class="eyebrow">Rule Config</p>
+                    <h3>Menu 2 trên WebSocket (giống LCD)</h3>
+                </div>
+                <span class="tag">WebSocket config</span>
+            </div>
+            <p class="lede small">Chọn thiết bị trước, sau đó chỉnh trực tiếp từng rule bằng nút +/- hoặc ON/OFF.</p>
+            <div id="configControls" class="relay-status"></div>
+            <div class="relay-status">
+                <h4>Lưu ý ngưỡng hiện tại</h4>
+                <ul id="thresholdNotes" class="logic-list"></ul>
+            </div>
+        </section>
+
+        <!-- Thresholds -->
+        <section class="panel" id="customeThreshold">
+            <div class="panel-header">
+                <div>
+                    <p class="eyebrow">Automation</p>
+                    <h3>Điều chỉnh ngưỡng cảm biến</h3>
+                </div>
+                <p class="lede small">Đặt ngưỡng an toàn để hệ thống tự kích hoạt thiết bị phù hợp.</p>
+            </div>
+            <div class="card-grid">
+                <div class="card">
+                    <div class="card-head">
+                        <p class="card-title">Cảm biến 1</p>
+                        <p class="limit-note">0 - 100&deg;C</p>
+                    </div>
+                    <input type="range" oninput="previewSliderValue(this)" onchange="commitSliderChange(this)" id="slider1" min="0" max="100" step="1" value="0" class="slider">
+                    <div class="input-inline">
+                        <label for="thresholdInput1">Nhập giá trị:</label>
+                        <input type="number" id="thresholdInput1" class="threshold-input" min="0" max="100" step="1" inputmode="decimal" onchange="handleThresholdInput(1, this.value)" onkeydown="handleThresholdKey(event, 1)">
+                    </div>
+                    <p class="state">Nhiệt độ: <span id="sensor1"></span>&deg;C</p>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <p class="card-title">Cảm biến 2</p>
+                        <p class="limit-note">0 - 100&percnt;</p>
+                    </div>
+                    <input type="range" oninput="previewSliderValue(this)" onchange="commitSliderChange(this)" id="slider2" min="0" max="100" step="1" value="0" class="slider">
+                    <div class="input-inline">
+                        <label for="thresholdInput2">Nhập giá trị:</label>
+                        <input type="number" id="thresholdInput2" class="threshold-input" min="0" max="100" step="1" inputmode="decimal" onchange="handleThresholdInput(2, this.value)" onkeydown="handleThresholdKey(event, 2)">
+                    </div>
+                    <p class="state">Độ ẩm KK: <span id="sensor2"></span>&percnt;</p>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <p class="card-title">Cảm biến 3 (Độ ẩm đất)</p>
+                        <p class="limit-note">0 - 100&percnt;</p>
+                    </div>
+                    <input type="range" oninput="previewSliderValue(this)" onchange="commitSliderChange(this)" id="slider3" min="0" max="100" step="1" value="0" class="slider">
+                    <div class="input-inline">
+                        <label for="thresholdInput3">Nhập giá trị:</label>
+                        <input type="number" id="thresholdInput3" class="threshold-input" min="0" max="100" step="1" inputmode="decimal" onchange="handleThresholdInput(3, this.value)" onkeydown="handleThresholdKey(event, 3)">
+                    </div>
+                    <p class="state">Độ ẩm đất: <span id="sensor3"></span>&percnt;</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <script src="main.js?v=20260405"></script>
+</body>
+</html>

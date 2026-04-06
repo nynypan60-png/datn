@@ -1,0 +1,53 @@
+
+## Huong dan su dung phan cung
+
+Firmware nay chay tren ESP32 va ket noi cac cam bien (DHT11, Sharp GP2Y10), hien thi LCD I2C, relay va he thong nut nhan. Tai lieu nay ghi ro cach lap rap de ban chi can nhin bang chan la dau day dung.
+
+### 1. Danh sach linh kien
+- ESP32 DevKit (loai 30 pin, ho tro ADC va I2C).
+- Cam bien nhiet do/Do am DHT11.
+- Cam bien bui min Sharp GP2Y10 (voi tro 150 Ohm noi LED voi 5V, dien tro 220 uF/150 uF theo datasheet neu can loc).
+- LCD 16x2 I2C (module PCF8574 dia chi 0x27 hoac 0x3F).
+- 03 ngo ra dieu khien (co the la module relay 5V, buzzer, bom, quat tuy nhu cau).
+- 07 nut nhan momentary (giu de auto-repeat).
+- Nguon 5V cho relay/tai, nguon USB 5V cho bo ESP32, day dupont.
+
+### 2. Bang so do chan ESP32
+| Chuc nang | Linh kien | Chan ESP32 | Luu y |
+| --- | --- | --- | --- |
+| DHT11 DATA | DHT11 | GPIO25 | DHT11 dung VCC 3v3 va noi chung GND. |
+| Sharp GP2Y10 Vo | Sharp GP2Y10 | GPIO35 (ADC1_CH7) | Day nay chi doc analog, khong co dien tro keo. |
+| Sharp LED | Sharp GP2Y10 | GPIO33 | Su dung dien tro 150 Ohm den 5V theo huong dan cua Sharp. |
+| LCD SDA | LCD I2C | GPIO21 | Keo len 4k7 neu module khong san. |
+| LCD SCL | LCD I2C | GPIO22 | Ket noi 5V va GND voi ESP32 (module chap nhan 3v3 logic). |
+| BTN_MODE | Nut Mode | GPIO15 | Nut noi vao GND, ESP32 dung INPUT_PULLUP. |
+| BTN_REL1 | Nut Relay 1 | GPIO2 (D2) | Chan bootstrap, nen dung day ngan, tranh nhieu. |
+| BTN_REL2 | Nut Relay 2 | GPIO4 | |
+| BTN_REL3 | Nut Relay 3 | GPIO16 | |
+| BTN_NGUONG | Nut nguong/menu | GPIO17 | Vao menu config va chuyen muc. |
+| BTN_UP | Nut tang nguong | GPIO5 | |
+| BTN_DOWN | Nut giam nguong | GPIO18 | |
+| Relay/Buzzer (Temp) | Ngo ra 1 | GPIO27 | Mac dinh HIGH = bat. Neu dung module relay active LOW thi dao lai tai code. |
+| Relay/Bom (Humidity) | Ngo ra 2 | GPIO14 | |
+| Relay/Quat (Dust) | Ngo ra 3 | GPIO13 | |
+
+### 3. Cach cap nguon va noi dat
+1. Cap USB 5V vao ESP32 de nuoi logic va LCD. Neu relay dung he thong rieng thi ho tro 5-12V theo module, nhung phai noi chung GND voi ESP32.
+2. Cam bien Sharp can cap 5V on dinh; dat day Vo xa day nguon de giam nhieu. Nen bo tach dien 220 uF + 0.1 uF gan chan nguon cam bien.
+3. LCD I2C chi can 4 day (VCC, GND, SDA, SCL). Neu khong hien thi, thu doi dia chi 0x3F trong `LCD_I2c.cpp`.
+4. Mo rong day nut: moi nut noi 1 dau ve GND, dau kia ve chan ESP32 trong bang tren va khong can dien tro ngoai vi firmware da enable pull-up.
+
+### 4. Trinh tu van hanh
+1. Nap firmware `pio run -t upload` va SPIFFS `pio run -t uploadfs`.
+2. Ban dau, cap nguon he thong. LCD hien trang thai, Blynk ket noi theo thong tin trong `include/BlynkConfig.h`.
+3. BTN_MODE chuyen Manual/Auto. O Manual, nhan BTN_REL1..3 de bat tat tung ngo ra. O Auto, firmware so sanh nguong.
+4. BTN_UP/DOWN dieu chinh nguong. Giu nut se auto-repeat va tang toc theo thoi gian giu.
+5. BTN_NGUONG vao menu config (FAN/PUMP/BUZZER/SERVO), BTN_MODE de vao/ra danh sach rule, BTN_REL3 de back va luu khi thoat menu.
+6. Khi thay doi nguong, du lieu duoc luu vao `Preferences` nen giu nguyen sau khi mat dien.
+
+### 5. Ghi chu an toan
+- Module relay phai duoc cach ly dien ap cao khoi ESP32, chi chung GND.
+- Voi tai cam 220V, dam bao co opto/bo tri dien cach. Firmware chi ho tro logic, trach nhiem phan cach thuoc ve bo dao dong.
+- Neu su dung buzzer 5V hoac LED, co the noi truc tiep vao chan 27/14/13 (qua dien tro) thay cho relay, mien dong dien < 20 mA.
+
+Tai lieu nay giup ban lap dung phan cung de firmware hoat dong dung nhu code trong thu muc `src`. Sau khi noi dung day, ban co the sua them cac file header trong thu muc `include/` cho phu hop voi du an cua rieng ban.

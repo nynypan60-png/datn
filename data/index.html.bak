@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bảng điều khiển ESP32</title>
+    <link rel="stylesheet" href="Style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+</head>
+<body>
+    <div class="Header">
+        <h1 style="margin: 0;"> Máy chủ ESP32 </h1>
+    </div>
+
+    <!-- Hiển thị giá trị cảm biến -->
+    <div class="sensorValue">
+        <h3>Giá trị cảm biến</h3>
+        <div class="grid_tem">
+            <i class="fa-solid fa-temperature-low" style="color:chocolate ;"></i>
+            <span class="dht-labels">Nhiệt độ:</span> 
+            <span id="temperature">%TEMPERATURE%</span>
+            <sup class="units">&deg;C</sup>
+        </div>
+        
+        <div class="grid_hum">
+            <i class="fas fa-tint" style="color:#00add6;"></i> 
+            <span class="dht-labels">Độ ẩm:</span>
+            <span id="humidity">%HUMIDITY%</span>
+            <sup class="units">&percnt;</sup>
+        </div>
+
+        <div class="grid_dus">
+            <i class="fa-solid fa-wind" style="color:cadetblue;"></i> 
+            <span class="dht-labels">Nồng độ bụi:</span>
+            <span id="dust">%DUST%</span>
+            <sup class="units">&micro;g/m&sup3;</sup>
+        </div>
+    </div>
+
+    <!-- Điều khiển relay -->
+    <div class="relayControl">
+        <div class="topnav">
+            <h3>Điều khiển relay</h3>
+        </div>
+        <div class="mode-toggle">
+            <button id="modeBtn" class="mode-button" onclick="toggleMode()">Chế độ: AUTO</button>
+            <p class="mode-hint">Auto: hệ tự bật thiết bị. Manual: bạn tự điều khiển.</p>
+        </div>
+        <div class="relay-buttons">
+            <button id="relay1Btn" class="relay-button" onclick="toggleRelay(1)">Relay 1: TẮT</button>
+            <button id="relay2Btn" class="relay-button" onclick="toggleRelay(2)">Relay 2: TẮT</button>
+            <button id="relay3Btn" class="relay-button" onclick="toggleRelay(3)">Relay 3: TẮT</button>
+        </div>
+        <div class="relay-status">
+            <h4>Bảng trạng thái</h4>
+            <div class="relay-status-item">
+                <span class="relay-status-label">Quạt:</span>
+                <span id="fanStatus" class="relay-status-value status-off">Đang tắt</span>
+            </div>
+            <div class="relay-status-item">
+                <span class="relay-status-label">Bơm:</span>
+                <span id="pumpStatus" class="relay-status-value status-off">Đang tắt</span>
+            </div>
+            <div class="relay-status-item">
+                <span class="relay-status-label">Loa cảnh báo:</span>
+                <span id="alarmStatus" class="relay-status-value status-off">Đang tắt</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Điều chỉnh giá trị ngưỡng -->
+    <div class="customeThreshold">
+        <div class="topnav">
+            <h3>Điều chỉnh ngưỡng cảm biến</h3>
+        </div>
+        <div class="content">
+            <div class="card-grid">
+                <div class="card">
+                    <p class="card-title">Cảm biến 1</p>
+                    <p class="limit-note">Khoảng hợp lệ: 0 - 100&deg;C</p>
+                    <p class="switch">
+                        <input type="range" oninput="previewSliderValue(this)" onchange="commitSliderChange(this)" id="slider1" min="0" max="100" step="1"
+                            value="0" class="slider">
+                    </p>
+                    <div class="input-inline">
+                        <label for="thresholdInput1">Nhập giá trị:</label>
+                        <input type="number" id="thresholdInput1" class="threshold-input" min="0" max="100" step="1" inputmode="decimal"
+                            onchange="handleThresholdInput(1, this.value)" onkeydown="handleThresholdKey(event, 1)">
+                    </div>
+                    <p class="state">Nhiệt độ: <span id="sensor1"></span>&deg;C</p>
+                </div>
+
+                <div class="card">
+                    <p class="card-title"> Cảm biến 2</p>
+                    <p class="limit-note">Khoảng hợp lệ: 0 - 100&percnt;</p>
+                    <p class="switch">
+                        <input type="range" oninput="previewSliderValue(this)" onchange="commitSliderChange(this)" id="slider2" min="0" max="100" step="1"
+                            value="0" class="slider">
+                    </p>
+                    <div class="input-inline">
+                        <label for="thresholdInput2">Nhập giá trị:</label>
+                        <input type="number" id="thresholdInput2" class="threshold-input" min="0" max="100" step="1" inputmode="decimal"
+                            onchange="handleThresholdInput(2, this.value)" onkeydown="handleThresholdKey(event, 2)">
+                    </div>
+                    <p class="state">Độ ẩm: <span id="sensor2"></span> &percnt;</p>
+                </div>
+
+                <div class="card">
+                    <p class="card-title"> Cảm biến 3</p>
+                    <p class="limit-note">Khoảng hợp lệ: 0 - 250 &micro;g/m&sup3;</p>
+                    <p class="switch">
+                        <input type="range" oninput="previewSliderValue(this)" onchange="commitSliderChange(this)" id="slider3" min="0" max="250" step="0.1"
+                            value="0" class="slider">
+                    </p>
+                    <div class="input-inline">
+                        <label for="thresholdInput3">Nhập giá trị:</label>
+                        <input type="number" id="thresholdInput3" class="threshold-input" min="0" max="250" step="0.1" inputmode="decimal"
+                            onchange="handleThresholdInput(3, this.value)" onkeydown="handleThresholdKey(event, 3)">
+                    </div>
+                    <p class="state">Nồng độ bụi: <span id="sensor3"></span> &micro;g/m&sup3;</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <script src="main.js"></script>
+</body>
+
+
+</html>
+
