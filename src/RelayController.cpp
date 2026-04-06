@@ -140,21 +140,25 @@ void handleAutoMode() {
     return;
   }
 
-  const bool isRaining = (rainSensor == 1);  // 1 = mưa (D0 kích hoạt)
+  const bool isRaining = (rainSensor == 1);  // 1 = có mưa
+
+  // --- LOGIC MÁI CHE (Theo Mưa) ---
   if (ruleServoRainCloseEnable != 0 && isRaining) {
     setRoofClosedInternal(true);
   } else {
     setRoofClosedInternal(false);
   }
 
+  // --- LOGIC CÒI (Theo Mưa) ---
   if (ruleBuzzerRainEnable != 0) {
     applyBuzzerRelay(isRaining);
   } else {
     applyBuzzerRelay(false);
   }
 
+  // --- LOGIC MÁY BƠM (Theo Đất & Khóa khi mưa) ---
   if (rulePumpRainLockEnable != 0 && isRaining) {
-    applyHumidityRelay(false);
+    applyHumidityRelay(false); // Đang mưa thì không bơm
   } else if (rulePumpSoilEnable != 0) {
     if (soilMoisture < thresold_DOAM_DAT && !relayPumpState) {
       applyHumidityRelay(true);
@@ -163,38 +167,18 @@ void handleAutoMode() {
     }
   }
 
-  bool fanDecisionTaken = false;
-  if (ruleFanRainOnEnable != 0 && isRaining) {
-    applyTemperatureRelay(true);
-    fanDecisionTaken = true;
-  }
-
-  if (!fanDecisionTaken && ruleFanTempEnable != 0) {
+  // --- LOGIC QUẠT: CHỈ THEO NHIỆT ĐỘ (ĐÃ SỬA TẠI ĐÂY) ---
+  // Loại bỏ hoàn toàn fanDecisionTaken và các logic Rain, Humidity, Soil cho Quạt
+  if (ruleFanTempEnable != 0) {
     if (t > thresold_NHIETDO) {
-      applyTemperatureRelay(true);
-      fanDecisionTaken = true;
-    } else if (t < thresold_NHIETDO_OFF) {
-      applyTemperatureRelay(false);
-      fanDecisionTaken = true;
+      applyTemperatureRelay(true);  // Bật khi vượt ngưỡng ON
+    } 
+    else if (t < thresold_NHIETDO_OFF) {
+      applyTemperatureRelay(false); // Tắt khi thấp hơn ngưỡng OFF
     }
-  }
-
-  if (!fanDecisionTaken && ruleFanHumidityEnable != 0) {
-    if (h > thresold_DOAM) {
-      applyTemperatureRelay(true);
-      fanDecisionTaken = true;
-    } else if (h < thresold_DOAM_OFF) {
-      applyTemperatureRelay(false);
-      fanDecisionTaken = true;
-    }
-  }
-
-  if (!fanDecisionTaken && ruleFanSoilEnable != 0) {
-    if (soilMoisture < thresold_FAN_SOIL_ON) {
-      applyTemperatureRelay(true);
-    } else if (soilMoisture > thresold_FAN_SOIL_OFF) {
-      applyTemperatureRelay(false);
-    }
+  } else {
+    // Nếu rule bị tắt thì đảm bảo quạt tắt
+    applyTemperatureRelay(false);
   }
 }
 

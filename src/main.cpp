@@ -42,9 +42,13 @@ constexpr float SOIL_FILTER_ALPHA = 0.2f; // 0..1, càng nhỏ càng mượt
 
 // Ngưỡng cài đặt
 int thresold_NHIETDO = 32;  // độ C (bật quạt)
+int thresold_NHIETDO_OFF = 28;  // độ C (tắt quạt - hysteresis)
 int thresold_DOAM = 85;     // % độ ẩm không khí (bật quạt)
+int thresold_DOAM_OFF = 75; // % độ ẩm không khí (tắt quạt)
 int thresold_DOAM_DAT = 50; // % độ ẩm đất (bật bơm)
+int thresold_DOAM_DAT_OFF = 80; // % độ ẩm đất (tắt bơm)
 int thresold_FAN_SOIL_ON = 40;  // % đất khô để bật quạt
+int thresold_FAN_SOIL_OFF = 70; // % đất ẩm để tắt quạt
 
 // Rule enable (0/1) cho menu 2 và WebSocket config
 int ruleFanTempEnable = 1;
@@ -99,10 +103,9 @@ void readSensor() {
 BlynkTimer timer;
 
 void sendSensorBlynk() {
-  if(isnan(t) || isnan(h))
-  {
-    t = 50;
-    h = 50;
+  if(isnan(t) || isnan(h)) {
+      t = 0;  // Quạt sẽ tắt nếu cảm biến lỗi (An toàn cho thiết bị)
+      h = 0;
   }
 
   Serial.println("Gia tri doc tu cam bien gui len Blynk: ");
@@ -157,16 +160,14 @@ struct RuleMeta {
 static RuleMeta fanRules[] = {
     {"FAN_T_EN", &ruleFanTempEnable, 0, 1, true},
     {"FAN_T_ON", &thresold_NHIETDO, 0, 80, false},
-    {"FAN_H_EN", &ruleFanHumidityEnable, 0, 1, true},
-    {"FAN_H_ON", &thresold_DOAM, 0, 100, false},
-    {"FAN_SOIL_EN", &ruleFanSoilEnable, 0, 1, true},
-    {"FAN_SOIL_ON", &thresold_FAN_SOIL_ON, 0, 100, false},
-    {"FAN_RAIN_ON", &ruleFanRainOnEnable, 0, 1, true},
+    {"FAN_T_OFF", &thresold_NHIETDO_OFF, 0, 80, false},
+    // Đã xóa tất cả các dòng FAN_H, FAN_SOIL, FAN_RAIN ở đây
 };
 
 static RuleMeta pumpRules[] = {
     {"PUMP_SOIL_EN", &rulePumpSoilEnable, 0, 1, true},
     {"PUMP_SOIL_ON", &thresold_DOAM_DAT, 0, 100, false},
+    {"PUMP_SOIL_OFF", &thresold_DOAM_DAT_OFF, 0, 100, false},
     {"PUMP_RAIN_OFF", &rulePumpRainLockEnable, 0, 1, true},
 };
 
@@ -190,20 +191,24 @@ uint8_t selectedDevice = 0;
 uint8_t selectedRule = 0;
 
 struct AutomationSnapshot {
-    int tempOn;
-    int humOn;
-    int soilPumpOn;
-    int fanSoilOn;
-    int enFanTemp;
-    int enFanHum;
-    int enFanSoil;
-    int enFanRain;
-    int enPumpSoil;
-    int enPumpRain;
-    int enBuzzerRain;
-    int enServoRain;
-    int servoOpen;
-    int servoClose;
+  int tempOn;
+  int tempOff;
+  int humOn;
+  int humOff;
+  int soilPumpOn;
+  int soilPumpOff;
+  int fanSoilOn;
+  int fanSoilOff;
+  int enFanTemp;
+  int enFanHum;
+  int enFanSoil;
+  int enFanRain;
+  int enPumpSoil;
+  int enPumpRain;
+  int enBuzzerRain;
+  int enServoRain;
+  int servoOpen;
+  int servoClose;
 };
 
 AutomationSnapshot configBackup;
@@ -241,9 +246,13 @@ RuleMeta *getRuleMeta(uint8_t deviceIdx, uint8_t ruleIdx) {
 AutomationSnapshot captureSnapshot() {
   AutomationSnapshot s;
   s.tempOn = thresold_NHIETDO;
+  s.tempOff = thresold_NHIETDO_OFF;
   s.humOn = thresold_DOAM;
+  s.humOff = thresold_DOAM_OFF;
   s.soilPumpOn = thresold_DOAM_DAT;
+  s.soilPumpOff = thresold_DOAM_DAT_OFF;
   s.fanSoilOn = thresold_FAN_SOIL_ON;
+  s.fanSoilOff = thresold_FAN_SOIL_OFF;
   s.enFanTemp = ruleFanTempEnable;
   s.enFanHum = ruleFanHumidityEnable;
   s.enFanSoil = ruleFanSoilEnable;
@@ -259,9 +268,13 @@ AutomationSnapshot captureSnapshot() {
 
 void applySnapshot(const AutomationSnapshot &s) {
   thresold_NHIETDO = s.tempOn;
+  thresold_NHIETDO_OFF = s.tempOff;
   thresold_DOAM = s.humOn;
+  thresold_DOAM_OFF = s.humOff;
   thresold_DOAM_DAT = s.soilPumpOn;
+  thresold_DOAM_DAT_OFF = s.soilPumpOff;
   thresold_FAN_SOIL_ON = s.fanSoilOn;
+  thresold_FAN_SOIL_OFF = s.fanSoilOff;
   ruleFanTempEnable = s.enFanTemp;
   ruleFanHumidityEnable = s.enFanHum;
   ruleFanSoilEnable = s.enFanSoil;
@@ -304,28 +317,36 @@ void persistThreshold(ThresholdTarget target, bool syncBlynk = true) {
 }
 
 void saveAutomationSettings() {
-    prefs.putInt("NhietDo", thresold_NHIETDO);
-    prefs.putInt("DoAm", thresold_DOAM);
-    prefs.putInt("DoAmDat", thresold_DOAM_DAT);
-    prefs.putInt("FanSoilOn", thresold_FAN_SOIL_ON);
-    prefs.putInt("FanTempEn", ruleFanTempEnable);
-    prefs.putInt("FanHumEn", ruleFanHumidityEnable);
-    prefs.putInt("FanSoilEn", ruleFanSoilEnable);
-    prefs.putInt("FanRainEn", ruleFanRainOnEnable);
-    prefs.putInt("PumpSoilEn", rulePumpSoilEnable);
-    prefs.putInt("PumpRainEn", rulePumpRainLockEnable);
-    prefs.putInt("BuzzerRainEn", ruleBuzzerRainEnable);
-    prefs.putInt("ServoRainEn", ruleServoRainCloseEnable);
-    prefs.putInt("ServoOpen", servoOpenAngleSetting);
-    prefs.putInt("ServoClose", servoClosedAngleSetting);
-    syncThresholdStrings();
+  prefs.putInt("NhietDo", thresold_NHIETDO);
+  prefs.putInt("NhietDoOff", thresold_NHIETDO_OFF);
+  prefs.putInt("DoAm", thresold_DOAM);
+  prefs.putInt("DoAmOff", thresold_DOAM_OFF);
+  prefs.putInt("DoAmDat", thresold_DOAM_DAT);
+  prefs.putInt("DoAmDatOff", thresold_DOAM_DAT_OFF);
+  prefs.putInt("FanSoilOn", thresold_FAN_SOIL_ON);
+  prefs.putInt("FanSoilOff", thresold_FAN_SOIL_OFF);
+  prefs.putInt("FanTempEn", ruleFanTempEnable);
+  prefs.putInt("FanHumEn", ruleFanHumidityEnable);
+  prefs.putInt("FanSoilEn", ruleFanSoilEnable);
+  prefs.putInt("FanRainEn", ruleFanRainOnEnable);
+  prefs.putInt("PumpSoilEn", rulePumpSoilEnable);
+  prefs.putInt("PumpRainEn", rulePumpRainLockEnable);
+  prefs.putInt("BuzzerRainEn", ruleBuzzerRainEnable);
+  prefs.putInt("ServoRainEn", ruleServoRainCloseEnable);
+  prefs.putInt("ServoOpen", servoOpenAngleSetting);
+  prefs.putInt("ServoClose", servoClosedAngleSetting);
+  syncThresholdStrings();
 }
 
 void loadAutomationSettings() {
   thresold_NHIETDO = prefs.getInt("NhietDo", 32);
+  thresold_NHIETDO_OFF = prefs.getInt("NhietDoOff", 28);
   thresold_DOAM = prefs.getInt("DoAm", 85);
+  thresold_DOAM_OFF = prefs.getInt("DoAmOff", 75);
   thresold_DOAM_DAT = prefs.getInt("DoAmDat", 50);
+  thresold_DOAM_DAT_OFF = prefs.getInt("DoAmDatOff", 80);
   thresold_FAN_SOIL_ON = prefs.getInt("FanSoilOn", 40);
+  thresold_FAN_SOIL_OFF = prefs.getInt("FanSoilOff", 70);
   ruleFanTempEnable = prefs.getInt("FanTempEn", 1);
   ruleFanHumidityEnable = prefs.getInt("FanHumEn", 1);
   ruleFanSoilEnable = prefs.getInt("FanSoilEn", 0);
@@ -478,6 +499,19 @@ void configMenuAdjust(int delta) {
   next = constrain(next, rule->minValue, rule->maxValue);
   *(rule->value) = next;
 
+  if (thresold_NHIETDO_OFF > thresold_NHIETDO) {
+    thresold_NHIETDO_OFF = thresold_NHIETDO;
+  }
+  if (thresold_DOAM_OFF > thresold_DOAM) {
+    thresold_DOAM_OFF = thresold_DOAM;
+  }
+  if (thresold_DOAM_DAT_OFF < thresold_DOAM_DAT) {
+    thresold_DOAM_DAT_OFF = thresold_DOAM_DAT;
+  }
+  if (thresold_FAN_SOIL_OFF < thresold_FAN_SOIL_ON) {
+    thresold_FAN_SOIL_OFF = thresold_FAN_SOIL_ON;
+  }
+
   setRoofServoAngles(servoOpenAngleSetting, servoClosedAngleSetting);
   syncThresholdStrings();
   refreshLCDStatus();
@@ -522,13 +556,17 @@ JSONVar buildConfigJson() {
   JSONVar cfg;
   cfg["fan_temp_en"] = ruleFanTempEnable;
   cfg["fan_temp_on"] = thresold_NHIETDO;
+  cfg["fan_temp_off"] = thresold_NHIETDO_OFF;
   cfg["fan_humi_en"] = ruleFanHumidityEnable;
   cfg["fan_humi_on"] = thresold_DOAM;
+  cfg["fan_humi_off"] = thresold_DOAM_OFF;
   cfg["fan_soil_en"] = ruleFanSoilEnable;
   cfg["fan_soil_on"] = thresold_FAN_SOIL_ON;
+  cfg["fan_soil_off"] = thresold_FAN_SOIL_OFF;
   cfg["fan_rain_on"] = ruleFanRainOnEnable;
   cfg["pump_soil_en"] = rulePumpSoilEnable;
   cfg["pump_soil_on"] = thresold_DOAM_DAT;
+  cfg["pump_soil_off"] = thresold_DOAM_DAT_OFF;
   cfg["pump_rain_off"] = rulePumpRainLockEnable;
   cfg["buzzer_rain"] = ruleBuzzerRainEnable;
   cfg["servo_rain"] = ruleServoRainCloseEnable;
@@ -538,41 +576,40 @@ JSONVar buildConfigJson() {
 }
 
 JSONVar buildThresholdNotes() {
-  JSONVar notes;
-  int idx = 0;
-  notes[idx++] = "FAN: T>" + String(thresold_NHIETDO) + " bat";
-  notes[idx++] = "FAN: H>" + String(thresold_DOAM) + " bat";
-  notes[idx++] = "PUMP: Soil<" + String(thresold_DOAM_DAT) + " bat";
-  notes[idx++] = "RAIN(1): Pump OFF=" + String(rulePumpRainLockEnable) + ", Buzzer ON=" + String(ruleBuzzerRainEnable) +
-                 ", Servo close=" + String(ruleServoRainCloseEnable);
-  notes[idx++] = "FAN optional: Soil ON/OFF (" + String(thresold_FAN_SOIL_ON) + "/" +
-                 "), Rain ON=" + String(ruleFanRainOnEnable);
-  return notes;
+    JSONVar notes;
+    int idx = 0;
+    // Chỉ hiện ghi chú quan trọng nhất
+    notes[idx++] = "QUẠT: T > " + String(thresold_NHIETDO) + "°C bật, T < " + String(thresold_NHIETDO_OFF) + "°C tắt";
+    notes[idx++] = "BƠM: Đất < " + String(thresold_DOAM_DAT) + "% bật, Đất > " + String(thresold_DOAM_DAT_OFF) + "% tắt";
+    notes[idx++] = "MƯA: Khóa Bơm (" + String(rulePumpRainLockEnable) + "), Còi (" + String(ruleBuzzerRainEnable) + "), Mái (" + String(ruleServoRainCloseEnable) + ")";
+    return notes;
 }
 
 bool applyConfigByKey(const String &key, int value, bool saveNow) {
   bool changed = true;
+
+  // --- NHÓM QUẠT (CHỈ GIỮ LẠI NHIỆT ĐỘ) ---
   if (key == "fan_temp_en") {
     ruleFanTempEnable = constrain(value, 0, 1);
   } else if (key == "fan_temp_on") {
     thresold_NHIETDO = constrain(value, 0, 80);
-  } else if (key == "fan_humi_en") {
-    ruleFanHumidityEnable = constrain(value, 0, 1);
-  } else if (key == "fan_humi_on") {
-    thresold_DOAM = constrain(value, 0, 100);
-  } else if (key == "fan_soil_en") {
-    ruleFanSoilEnable = constrain(value, 0, 1);
-  } else if (key == "fan_soil_on") {
-    thresold_FAN_SOIL_ON = constrain(value, 0, 100);
-  } else if (key == "fan_rain_on") {
-    ruleFanRainOnEnable = constrain(value, 0, 1);
-  } else if (key == "pump_soil_en") {
+  } else if (key == "fan_temp_off") {
+    thresold_NHIETDO_OFF = constrain(value, 0, 80);
+  } 
+  
+  // --- NHÓM BƠM (GIỮ NGUYÊN) ---
+  else if (key == "pump_soil_en") {
     rulePumpSoilEnable = constrain(value, 0, 1);
   } else if (key == "pump_soil_on") {
     thresold_DOAM_DAT = constrain(value, 0, 100);
+  } else if (key == "pump_soil_off") {
+    thresold_DOAM_DAT_OFF = constrain(value, 0, 100);
   } else if (key == "pump_rain_off") {
     rulePumpRainLockEnable = constrain(value, 0, 1);
-  } else if (key == "buzzer_rain") {
+  } 
+  
+  // --- NHÓM CÒI & MÁI CHE ---
+  else if (key == "buzzer_rain") {
     ruleBuzzerRainEnable = constrain(value, 0, 1);
   } else if (key == "servo_rain") {
     ruleServoRainCloseEnable = constrain(value, 0, 1);
@@ -580,14 +617,43 @@ bool applyConfigByKey(const String &key, int value, bool saveNow) {
     servoOpenAngleSetting = constrain(value, 0, 180);
   } else if (key == "servo_close") {
     servoClosedAngleSetting = constrain(value, 0, 180);
-  } else {
+  } 
+  
+  // Các key cũ (fan_humi, fan_soil, fan_rain) vẫn để đây để tránh lỗi Web, 
+  // nhưng chúng ta có thể loại bỏ logic xử lý ngưỡng của chúng bên dưới.
+  else if (key == "fan_humi_en" || key == "fan_humi_on" || key == "fan_humi_off" || 
+           key == "fan_soil_en" || key == "fan_soil_on" || key == "fan_soil_off" || 
+           key == "fan_rain_on") {
+    // Chấp nhận thay đổi giá trị nhưng không ảnh hưởng đến logic thực tế
+    changed = true; 
+  } 
+  else {
     changed = false;
   }
 
-  if (!changed) {
-    return false;
+  if (!changed) return false;
+
+  // ========================================================
+  // KIỂM TRA TÍNH HỢP LỆ CỦA CÁC NGƯỠNG (HYSTERESIS)
+  // ========================================================
+  
+  // 1. Kiểm tra ngưỡng Nhiệt độ (Quan trọng nhất cho Quạt)
+  if (thresold_NHIETDO_OFF > thresold_NHIETDO) {
+    thresold_NHIETDO_OFF = thresold_NHIETDO;
   }
 
+  // 2. Kiểm tra ngưỡng Độ ẩm đất (Quan trọng cho Bơm)
+  // Lưu ý: Thường ngưỡng OFF (đủ ẩm) phải cao hơn ngưỡng ON (bắt đầu bơm)
+  if (thresold_DOAM_DAT_OFF < thresold_DOAM_DAT) {
+    thresold_DOAM_DAT_OFF = thresold_DOAM_DAT;
+  }
+
+  // 3. XÓA BỎ các kiểm tra logic cho fan_humi và fan_soil vì ta không dùng nữa
+  // Điều này giúp tiết kiệm tài nguyên xử lý của ESP32.
+
+  // ========================================================
+  // ĐỒNG BỘ HÓA HỆ THỐNG
+  // ========================================================
   setRoofServoAngles(servoOpenAngleSetting, servoClosedAngleSetting);
   syncThresholdStrings();
 
@@ -598,9 +664,9 @@ bool applyConfigByKey(const String &key, int value, bool saveNow) {
   notifyClients(getSliderValues());
   refreshLCDStatus();
   sendSenSorWeb();
+  
   return true;
 }
-
 
 
 // =========== Wifi ====================
@@ -768,75 +834,63 @@ void initWebSocket() {
 }
 
 void sendSenSorWeb() {
-  JSONVar data;
-  data["temperature"] = t;
-  data["humidity"] = h;
-  data["soilMoisture"] = soilMoisture;
-  data["rainSensor"] = rainSensor;
-  data["relay1"] = relayFanState;       // Quạt
-  data["relay2"] = relayPumpState;      // Bơm
-  data["relay3"] = relayBuzzerState;    // Còi
-  data["manualMode"] = manualMode;
-  data["powerEnabled"] = powerEnabled;
-  data["target"] = static_cast<int>(currentAdjustTarget);
-  data["config"] = buildConfigJson();
-  data["notes"] = buildThresholdNotes();
+    JSONVar data;
+    data["temperature"] = t;
+    data["humidity"] = h;
+    data["soilMoisture"] = soilMoisture;
+    data["rainSensor"] = rainSensor;
+    data["relay1"] = relayFanState;       // Trạng thái Quạt
+    data["relay2"] = relayPumpState;      // Trạng thái Bơm
+    data["relay3"] = relayBuzzerState;    // Trạng thái Còi
+    data["manualMode"] = manualMode;
+    data["powerEnabled"] = powerEnabled;
+    data["target"] = static_cast<int>(currentAdjustTarget);
+    data["config"] = buildConfigJson();
+    data["notes"] = buildThresholdNotes();
 
-  bool isRaining = (rainSensor == 1);
-  // Logic tối giản: So sánh trực tiếp với 1 ngưỡng duy nhất
-  bool fanTempHigh = t > thresold_NHIETDO;
-  bool fanHumidityHigh = h > thresold_DOAM;
-  bool fanSoilDry = soilMoisture < thresold_FAN_SOIL_ON;
-  bool pumpSoilDry = soilMoisture < thresold_DOAM_DAT;
+    const bool isRaining = (rainSensor == 1);
+    JSONVar logic;
 
-  JSONVar logic;
+    // --- LOGIC CHO QUẠT (CHỈ HIỂN THỊ NHIỆT ĐỘ) ---
+    JSONVar fanInfo;
+    JSONVar fanRules;
+    int fanIdx = 0;
+    
+    // Chỉ giữ lại 2 dòng thông báo về Nhiệt độ
+    fanRules[fanIdx++] = makeRuleEntry("Nhiệt độ > " + String(thresold_NHIETDO) + "°C ➜ Bật Quạt", ruleFanTempEnable && (t > thresold_NHIETDO));
+    fanRules[fanIdx++] = makeRuleEntry("Nhiệt độ < " + String(thresold_NHIETDO_OFF) + "°C ➜ Tắt Quạt", ruleFanTempEnable && (t < thresold_NHIETDO_OFF));
+    
+    fanInfo["rules"] = fanRules;
+    logic["fan"] = fanInfo;
 
-  JSONVar fanInfo;
-  // FAN LOGIC
-  JSONVar fanRules;
-  int fanIdx = 0;
-  fanRules[fanIdx++] = makeRuleEntry("T > " + String(thresold_NHIETDO), ruleFanTempEnable && fanTempHigh);
-  fanRules[fanIdx++] = makeRuleEntry("H > " + String(thresold_DOAM), ruleFanHumidityEnable && fanHumidityHigh);
-  fanRules[fanIdx++] = makeRuleEntry("Soil < " + String(thresold_FAN_SOIL_ON), ruleFanSoilEnable && fanSoilDry);
-  fanRules[fanIdx++] = makeRuleEntry("Bật khi mưa", ruleFanRainOnEnable && isRaining);
-  logic["fan"]["rules"] = fanRules;
+    // --- LOGIC CHO BƠM (GIỮ NGUYÊN ĐỘ ẨM ĐẤT & KHÓA MƯA) ---
+    JSONVar pumpInfo;
+    JSONVar pumpRules;
+    int pumpIdx = 0;
+    if (rulePumpRainLockEnable && isRaining) {
+        pumpRules[pumpIdx++] = makeRuleEntry("Đang mưa ➜ Khóa Bơm an toàn", true);
+    } else {
+        pumpRules[pumpIdx++] = makeRuleEntry("Độ ẩm đất < " + String(thresold_DOAM_DAT) + "% ➜ Bật Bơm", rulePumpSoilEnable && (soilMoisture < thresold_DOAM_DAT));
+        pumpRules[pumpIdx++] = makeRuleEntry("Độ ẩm đất > " + String(thresold_DOAM_DAT_OFF) + "% ➜ Tắt Bơm", rulePumpSoilEnable && (soilMoisture > thresold_DOAM_DAT_OFF));
+    }
+    pumpInfo["rules"] = pumpRules;
+    logic["pump"] = pumpInfo;
 
-  JSONVar pumpInfo;
-  // PUMP LOGIC
-  JSONVar pumpRules;
-  int pumpIdx = 0;
-  pumpRules[pumpIdx++] = makeRuleEntry("Khóa khi mưa", rulePumpRainLockEnable && isRaining);
-  pumpRules[pumpIdx++] = makeRuleEntry("Soil < " + String(thresold_DOAM_DAT), rulePumpSoilEnable && pumpSoilDry);
-  logic["pump"]["rules"] = pumpRules;
+    // --- LOGIC CHO CÒI & MÁI CHE (GIỮ THEO MƯA) ---
+    JSONVar buzzerInfo;
+    buzzerInfo["rules"][0] = makeRuleEntry("Còi báo khi có mưa", ruleBuzzerRainEnable && isRaining);
+    logic["buzzer"] = buzzerInfo;
 
-  JSONVar buzzerInfo;
-  JSONVar buzzerRules;
-  int buzzerIdx = 0;
-  buzzerRules[buzzerIdx++] = makeRuleEntry("BUZZER_RAIN=" + String(ruleBuzzerRainEnable) + ", Rain=1 ➜ bật còi", ruleBuzzerRainEnable && isRaining);
-  buzzerRules[buzzerIdx++] = makeRuleEntry("Rain=0 hoặc BUZZER_RAIN=0 ➜ tắt còi", !isRaining || !ruleBuzzerRainEnable);
-  buzzerInfo["rules"] = buzzerRules;
-  logic["buzzer"] = buzzerInfo;
+    JSONVar domeInfo;
+    domeInfo["open"] = !isRoofClosed();
+    domeInfo["rules"][0] = makeRuleEntry("Đóng mái khi có mưa", ruleServoRainCloseEnable && isRaining);
+    logic["dome"] = domeInfo;
 
-  JSONVar domeInfo;
-  JSONVar domeRules;
-  int domeIdx = 0;
-  bool servoClosed = isRoofClosed();
-  bool domeOpen = !servoClosed;
-  domeRules[domeIdx++] = makeRuleEntry("SERVO_RAIN=" + String(ruleServoRainCloseEnable) + ", Rain=1 ➜ đóng mái", ruleServoRainCloseEnable && isRaining && servoClosed);
-  domeRules[domeIdx++] = makeRuleEntry("Rain=0 hoặc SERVO_RAIN=0 ➜ mở mái", (!isRaining || !ruleServoRainCloseEnable) && domeOpen);
-  domeInfo["open"] = domeOpen;
-  domeInfo["openAngle"] = servoOpenAngleSetting;
-  domeInfo["closeAngle"] = servoClosedAngleSetting;
-  domeInfo["rules"] = domeRules;
-  logic["dome"] = domeInfo;
+    data["logic"] = logic;
 
-  data["logic"] = logic;
-  String payload = JSON.stringify(data);
-
-  Serial.println("gia tri doc len Web: ");
-  ws.textAll(payload);
-  Serial.println(payload);
-  ws.cleanupClients();
+    String payload = JSON.stringify(data);
+    ws.textAll(payload);
+    ws.cleanupClients();
 }
 
 
